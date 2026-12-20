@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0-bertha.2 (Bertha)
+
+- Opsætningen gøres færdig, så snart du har logget ind hos Navimow, også hvis login-siden erstattede Home Assistant-siden. Ladestation og kortdrejning starter ved hjemmets placering og justeres under Konfigurer.
+
 ## 0.4.0-bertha.1 (Bertha)
 
 - Zonenavne i indstillingerne; sensoren Klippezone viser navnet.

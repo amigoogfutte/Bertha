@@ -17,7 +17,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
 )
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import UnknownFlow
+from homeassistant.data_entry_flow import FlowResultType, UnknownFlow
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.http import KEY_HASS
@@ -114,9 +114,13 @@ class NavimowCallbackView(HomeAssistantView):
             )
 
         try:
-            await hass.config_entries.flow.async_configure(
+            result = await hass.config_entries.flow.async_configure(
                 flow_id=flow_id, user_input={"code": code}
             )
+            # Bertha: finish the setup here, so it also completes when the
+            # login replaced the Home Assistant page (no dialog left to do it)
+            if result.get("type") == FlowResultType.EXTERNAL_STEP_DONE:
+                await hass.config_entries.flow.async_configure(flow_id=flow_id)
         except UnknownFlow:
             return _html_response(
                 False, "The Navimow setup has expired. Please start it again."
@@ -283,8 +287,17 @@ class NavimowConfigFlow(ConfigFlow, domain=DOMAIN):
         if device_ids & self._configured_device_ids():
             return self.async_abort(reason="already_configured")
 
-        self._entry_data = entry_data
-        return await self.async_step_dock()
+        # Bertha: create the entry right away with the dock at the home
+        # location; the dock and map rotation are adjusted in the options
+        return self.async_create_entry(
+            title=self._account_name,
+            data=entry_data,
+            options={
+                CONF_DOCK_LATITUDE: self.hass.config.latitude,
+                CONF_DOCK_LONGITUDE: self.hass.config.longitude,
+                CONF_MAP_ROTATION: 0.0,
+            },
+        )
 
     async def async_step_dock(
         self, user_input: dict[str, Any] | None = None

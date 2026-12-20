@@ -4,6 +4,7 @@ from __future__ import annotations
 from unittest.mock import patch
 
 import pytest
+import voluptuous as vol
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
@@ -40,6 +41,31 @@ def mock_setup_entry():
         yield mock
 
 
+RESULTS: dict[str, dict] = {}
+
+
+@pytest.fixture(autouse=True)
+def record_flow_results(hass: HomeAssistant):
+    """Remember each flow's last result: the callback view now finishes the flow."""
+    RESULTS.clear()
+    manager = hass.config_entries.flow
+    original = manager.async_configure
+
+    async def configure(flow_id, user_input=None):
+        result = await original(flow_id, user_input)
+        RESULTS[flow_id] = result
+        return result
+
+    with patch.object(manager, "async_configure", configure):
+        yield
+
+
+async def _finish(hass: HomeAssistant, flow_id: str) -> dict:
+    """Result of a flow after the login callback (finished by the callback view)."""
+    await hass.async_block_till_done()
+    return RESULTS[flow_id]
+
+
 @pytest.fixture
 def mock_oauth(aioclient_mock):
     aioclient_mock.post(TOKEN_URL, json=TOKEN_RESPONSE)
@@ -67,18 +93,12 @@ async def test_full_flow(hass: HomeAssistant, hass_client_no_auth, mock_oauth) -
     resp = await client.get(f"/api/navimow/callback?code=the-code&state={query['state']}")
     assert resp.status == 200
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "dock"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {"dock_location": {"latitude": 45.5, "longitude": 9.25}, "map_rotation": 30},
-    )
+    result = await _finish(hass, result["flow_id"])
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["options"] == {
-        CONF_DOCK_LATITUDE: 45.5,
-        CONF_DOCK_LONGITUDE: 9.25,
-        CONF_MAP_ROTATION: 30.0,
+        CONF_DOCK_LATITUDE: hass.config.latitude,
+        CONF_DOCK_LONGITUDE: hass.config.longitude,
+        CONF_MAP_ROTATION: 0.0,
     }
     assert result["title"] == "Garden"
     assert result["data"][CONF_ACCESS_TOKEN] == "new-access"
@@ -99,8 +119,8 @@ async def test_callback_without_state_single_flow(
     resp = await client.get(f"/api/navimow/callback?code=the-code{state_param}")
     assert resp.status == 200
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
-    assert result["step_id"] == "dock"
+    result = await _finish(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_callback_rejects_unknown_state(
@@ -124,8 +144,8 @@ async def test_second_flow_gets_its_own_code(
     client = await hass_client_no_auth()
     resp = await client.get("/api/navimow/callback?code=the-code")
     assert resp.status == 200
-    result = await hass.config_entries.flow.async_configure(second["flow_id"])
-    assert result["step_id"] == "dock"
+    result = await _finish(hass, second["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
 
 
 async def test_token_exchange_rejected(
@@ -136,7 +156,7 @@ async def test_token_exchange_rejected(
     client = await hass_client_no_auth()
     await client.get(f"/api/navimow/callback?code=bad&state={URL(result['url']).query['state']}")
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    result = await _finish(hass, result["flow_id"])
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "auth_failed"
 
@@ -160,7 +180,7 @@ async def test_account_already_configured(
     client = await hass_client_no_auth()
     await client.get(f"/api/navimow/callback?code=c&state={URL(result['url']).query['state']}")
 
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+    result = await _finish(hass, result["flow_id"])
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
 
@@ -172,7 +192,7 @@ async def _run_reauth(hass: HomeAssistant, hass_client_no_auth, entry: MockConfi
     assert result["type"] is FlowResultType.EXTERNAL_STEP
     client = await hass_client_no_auth()
     await client.get(f"/api/navimow/callback?code=c&state={URL(result['url']).query['state']}")
-    return await hass.config_entries.flow.async_configure(result["flow_id"])
+    return await _finish(hass, result["flow_id"])
 
 
 async def test_reauth(hass: HomeAssistant, hass_client_no_auth, mock_oauth) -> None:
@@ -196,15 +216,12 @@ async def test_reauth_wrong_account(
     assert entry.data[CONF_ACCESS_TOKEN] == "a"
 
 
-async def test_dock_defaults_to_home(
-    hass: HomeAssistant, hass_client_no_auth, mock_oauth
-) -> None:
-    result = await _start_user_flow(hass)
-    client = await hass_client_no_auth()
-    await client.get(f"/api/navimow/callback?code=c&state={URL(result['url']).query['state']}")
-    result = await hass.config_entries.flow.async_configure(result["flow_id"])
+async def test_options_show_dock_defaults(hass: HomeAssistant) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, data={CONF_ACCESS_TOKEN: "a"}, options={})
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
 
-    defaults = {key.schema: key.default() for key in result["data_schema"].schema}
+    defaults = {key.schema: key.default() for key in result["data_schema"].schema if key.default is not vol.UNDEFINED}
     assert defaults["dock_location"] == {
         "latitude": hass.config.latitude,
         "longitude": hass.config.longitude,
