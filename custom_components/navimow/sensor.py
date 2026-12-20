@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import ERROR_STATES
 from .coordinator import NavimowConfigEntry
 from .entity import NavimowEntity
+from .zones import zone_label
 
 
 async def async_setup_entry(
@@ -85,8 +86,20 @@ class NavimowMowingZoneSensor(NavimowEntity, SensorEntity):
 
     @property
     def native_value(self) -> str | None:
+        # Bertha: show the name given in the options when there is one
         zone = self.coordinator.locations.get(self._device_id, {}).get("zone")
-        return None if zone is None else str(zone)
+        return None if zone is None else zone_label(zone, self.coordinator.zone_names)
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        location = self.coordinator.locations.get(self._device_id, {})
+        attempts = self.coordinator.zone_attempts
+        return {
+            "zone_id": location.get("zone"),
+            "valgte_zoner": location.get("target_zones"),
+            "kendte_zoner": self.coordinator.known_zones.get(self._device_id, []),
+            "sidste_zoneforsoeg": attempts[-1] if attempts else None,
+        }
 
 
 class NavimowMowingProgressSensor(NavimowEntity, SensorEntity):

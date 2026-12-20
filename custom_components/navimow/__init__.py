@@ -15,8 +15,10 @@ from .mqtt import NavimowMqttClient
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.DEVICE_TRACKER,
     Platform.LAWN_MOWER,
+    Platform.SELECT,
     Platform.SENSOR,
 ]
 
@@ -46,6 +48,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NavimowConfigEntry) -> b
     coordinator = NavimowDataUpdateCoordinator(
         hass, entry, api, [d for d in devices if d.get("id")]
     )
+    await coordinator.async_load_store()
     await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
 

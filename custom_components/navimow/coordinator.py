@@ -1,16 +1,27 @@
 """DataUpdateCoordinator for Segway Navimow integration."""
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.components import persistent_notification
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import NavimowApiClient, NavimowAuthError, NavimowError
-from .const import DOMAIN, ERROR_STATES, UPDATE_INTERVAL
+from .const import (
+    DOMAIN,
+    ERROR_STATES,
+    UPDATE_INTERVAL,
+    ZONE_CONFIRM_TIMEOUT,
+    ZONE_METHOD_ZONE_NAME,
+)
+from .zones import build_zone_params, zone_label, zone_names_from_options
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -19,6 +30,13 @@ type NavimowConfigEntry = ConfigEntry[NavimowDataUpdateCoordinator]
 MQTT_ERROR_EVENTS = {"Error", "error", "isLifted", "stuck"}
 MQTT_RECOVERY_EVENTS = {"errorRecovery", "clear"}
 MQTT_STATE_KEYS = ("battery", "timestamp", "signal_strength")
+
+STORE_VERSION = 1
+MAX_ATTEMPTS = 10
+MOWING_STATES = {"isRunning", "isMapping"}
+# Seconds of mowing without a zone confirmation before the zone is
+# considered ignored
+IGNORED_AFTER = 45
 
 
 class NavimowDataUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any]]]):
@@ -46,6 +64,183 @@ class NavimowDataUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
         # Data from the MQTT location channel, kept apart from the REST status
         # because each poll replaces the whole status
         self.locations: dict[str, dict[str, Any]] = {}
+        # Bertha: zones seen per device, zone-start attempts and UI choices
+        self.known_zones: dict[str, list[str]] = {}
+        self.zone_attempts: list[dict[str, Any]] = []
+        self.selected_zone: dict[str, str] = {}
+        self.selected_method: dict[str, str] = {}
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORE_VERSION, f"{DOMAIN}_bertha_{entry.entry_id}"
+        )
+
+    # ----- Bertha: zones -------------------------------------------------
+
+    @property
+    def zone_names(self) -> dict[str, str]:
+        """Zone names from the integration options, keyed by zone id."""
+        return zone_names_from_options(self.config_entry.options)
+
+    def zone_choices(self, device_id: str) -> list[str]:
+        """Names (or "Zone <id>") of all named and seen zones."""
+        names = self.zone_names
+        ids = list(names)
+        for zone_id in self.known_zones.get(device_id, []):
+            if zone_id not in ids:
+                ids.append(zone_id)
+        return [zone_label(zone_id, names) for zone_id in ids]
+
+    async def async_load_store(self) -> None:
+        data = await self._store.async_load() or {}
+        self.known_zones = {
+            k: [str(z) for z in v] for k, v in data.get("known_zones", {}).items()
+        }
+        self.zone_attempts = data.get("zone_attempts", [])[-MAX_ATTEMPTS:]
+        self.selected_zone = data.get("selected_zone", {})
+        self.selected_method = data.get("selected_method", {})
+
+    @callback
+    def _async_save_store(self) -> None:
+        self._store.async_delay_save(
+            lambda: {
+                "known_zones": self.known_zones,
+                "zone_attempts": self.zone_attempts[-MAX_ATTEMPTS:],
+                "selected_zone": self.selected_zone,
+                "selected_method": self.selected_method,
+            },
+            5,
+        )
+
+    @callback
+    def async_set_choice(self, kind: str, device_id: str, value: str) -> None:
+        target = self.selected_zone if kind == "zone" else self.selected_method
+        target[device_id] = value
+        self._async_save_store()
+        self.async_update_listeners()
+
+    @callback
+    def _async_note_zones(self, device_id: str, zones: Any) -> None:
+        if zones is None:
+            return
+        if not isinstance(zones, list):
+            zones = [zones]
+        known = self.known_zones.setdefault(device_id, [])
+        added = False
+        for zone in zones:
+            zone = str(zone)
+            if zone and zone not in known:
+                known.append(zone)
+                added = True
+        if added:
+            known.sort(key=lambda z: (not z.isdigit(), int(z) if z.isdigit() else 0, z))
+            self._async_save_store()
+
+    async def async_try_zone_start(
+        self,
+        device_id: str,
+        zones: list[tuple[str, str]],
+        method: str = ZONE_METHOD_ZONE_NAME,
+        safety: bool = True,
+    ) -> None:
+        """Try to start mowing only the given (id, name) zones."""
+        params = build_zone_params(method, zones)
+        attempt: dict[str, Any] = {
+            "tid": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "metode": method,
+            "zoner": [name for _, name in zones],
+            "zone_id": [zone_id for zone_id, _ in zones],
+            "sendt": params,
+        }
+        self.zone_attempts.append(attempt)
+        self.zone_attempts = self.zone_attempts[-MAX_ATTEMPTS:]
+
+        location = self.locations.setdefault(device_id, {})
+        location.pop("target_zones", None)
+        _LOGGER.warning("Bertha zone experiment: StartStop %s", params)
+        try:
+            result = await self.api.async_send_command(
+                device_id, "action.devices.commands.StartStop", params
+            )
+        except NavimowError as err:
+            attempt["skyens_svar"] = str(err)
+            attempt["resultat"] = "Afvist af Navimow-skyen"
+            self._async_finish_attempt(attempt)
+            raise HomeAssistantError(f"Navimow afviste zone-kommandoen: {err}") from err
+
+        attempt["skyens_svar"] = result
+        attempt["resultat"] = "Venter på klipperen …"
+        self._async_save_store()
+        self.async_update_listeners()
+        _LOGGER.warning("Bertha zone experiment: cloud answered %s", result)
+        self.config_entry.async_create_background_task(
+            self.hass,
+            self._async_watch_zone_attempt(device_id, attempt, safety),
+            "bertha_zone_watch",
+        )
+
+    async def _async_watch_zone_attempt(
+        self, device_id: str, attempt: dict[str, Any], safety: bool
+    ) -> None:
+        wanted = {str(z) for z in attempt["zone_id"]}
+        start = time.monotonic()
+        mowing_since: float | None = None
+        outcome: str | None = None
+        while time.monotonic() - start < ZONE_CONFIRM_TIMEOUT:
+            await asyncio.sleep(3)
+            location = self.locations.get(device_id, {})
+            state = (self.data or {}).get(device_id, {}).get("vehicleState")
+            target = location.get("target_zones")
+            if target:
+                got = {str(z) for z in (target if isinstance(target, list) else [target])}
+                attempt["klipperens_zoner"] = sorted(got)
+                if got == wanted:
+                    outcome = "VIRKEDE! Klipperen bekræftede de valgte zoner."
+                elif got & wanted:
+                    outcome = "Delvist: klipperen valgte nogle af zonerne."
+                else:
+                    outcome = "Klipperen valgte andre zoner end ønsket."
+                break
+            if state in MOWING_STATES:
+                mowing_since = mowing_since or time.monotonic()
+                current = location.get("zone")
+                if current is not None and str(current) not in wanted:
+                    outcome = "Ignoreret: klipperen kører i en anden zone."
+                    break
+                if time.monotonic() - mowing_since >= IGNORED_AFTER:
+                    outcome = "Ignoreret: klipperen klipper uden zonevalg."
+                    break
+        if outcome is None:
+            outcome = (
+                "Klipperen startede ikke (vinterhi, offline, regn eller i dock-pause?)."
+                if mowing_since is None
+                else "Uafklaret: klipperen kører, men har ikke meldt zone."
+            )
+        if safety and outcome.startswith(("Ignoreret", "Klipperen valgte andre")):
+            try:
+                await self.api.async_send_command(
+                    device_id, "action.devices.commands.Dock"
+                )
+                outcome += " Den er sendt hjem igen."
+            except NavimowError as err:
+                outcome += f" Kunne ikke sende den hjem: {err}"
+        attempt["resultat"] = outcome
+        self._async_finish_attempt(attempt)
+
+    @callback
+    def _async_finish_attempt(self, attempt: dict[str, Any]) -> None:
+        self._async_save_store()
+        self.async_update_listeners()
+        persistent_notification.async_create(
+            self.hass,
+            (
+                f"**Zoner:** {', '.join(attempt['zoner'])}\n\n"
+                f"**Metode:** {attempt['metode']}\n\n"
+                f"**Resultat:** {attempt['resultat']}\n\n"
+                f"Sendt: `{attempt['sendt']}`\n\n"
+                f"Skyens svar: `{attempt.get('skyens_svar')}`"
+            ),
+            title="Bertha – zone-forsøg",
+            notification_id=f"bertha_zone_{attempt['tid']}",
+        )
 
     async def _async_update_data(self) -> dict[str, dict[str, Any]]:
         try:
@@ -147,9 +342,11 @@ class NavimowDataUpdateCoordinator(DataUpdateCoordinator[dict[str, dict[str, Any
                     location["progress"] = item["currentMowProgress"]
                 if "currentMowBoundary" in item:
                     location["zone"] = item["currentMowBoundary"]
+                    self._async_note_zones(device_id, item["currentMowBoundary"])
             elif item_type == 3:
                 # Zones requested at mow start, absent when mowing everything
                 location["target_zones"] = item.get("partitionIds")
+                self._async_note_zones(device_id, item.get("partitionIds"))
             elif item_type == 4:
                 location["task_delay"] = item.get("taskDelay")
         if location != previous:

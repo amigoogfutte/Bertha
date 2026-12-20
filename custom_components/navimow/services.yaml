@@ -1,0 +1,26 @@
+mow_zones:
+  target:
+    entity:
+      integration: navimow
+      domain: lawn_mower
+  fields:
+    zones:
+      required: true
+      example: "Forhaven"
+      selector:
+        text:
+          multiple: true
+    method:
+      default: zone_name
+      selector:
+        select:
+          translation_key: zone_method
+          options:
+            - zone_name
+            - zone_id
+            - multiple_zones
+            - partition_ids
+    safety:
+      default: true
+      selector:
+        boolean:

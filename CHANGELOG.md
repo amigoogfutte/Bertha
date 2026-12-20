@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0-bertha.1 (Bertha)
+
+- Zonenavne i indstillingerne; sensoren Klippezone viser navnet.
+- Forsøg: start klipning af en bestemt zone (vælger, knap og servicen `navimow.mow_zones`) med fire metoder, besked om resultatet og automatisk hjemsendelse, hvis zonen ignoreres.
+- Kendte zoner og zoneforsøg gemmes og ses i diagnostik.
+- Dansk oversættelse.
+
 ## 0.4.0
 
 ### New

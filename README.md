@@ -1,3 +1,35 @@
+# Bertha 🌱
+
+**Bertha er en kopi (fork) af [niddu85/home-assistant-navimow](https://github.com/niddu85/home-assistant-navimow)** (MIT-licens) med egne tilføjelser. Alt nedenfor den vandrette streg er den oprindelige vejledning.
+
+## Berthas tilføjelser (v0.4.0-bertha.1)
+
+### Zonenavne
+Under *Indstillinger → Enheder & tjenester → Bertha (Navimow) → Konfigurer* kan du skrive zonerne, én pr. linje:
+
+```
+1=Forhaven
+2=Baghaven
+```
+
+Numrene finder du på sensoren **Klippezone**, mens klipperen kører (zoner, klipperen har meldt, gemmes også i sensorens attribut `kendte_zoner`). Brug gerne præcis samme navne som i Navimow-appen.
+
+### Klip zone (forsøg)
+Navimow understøtter **ikke officielt** at starte en bestemt zone. Bertha prøver derfor forskellige måder at spørge om det på:
+
+| Metode | Hvad sendes med StartStop |
+|---|---|
+| `zone_name` | `zone: "Forhaven"` (Google Home-måden) |
+| `zone_id` | `zone: "1"` |
+| `multiple_zones` | `multipleZones: ["1"]` |
+| `partition_ids` | `partitionIds: [1]` (som appen melder det) |
+
+Brug **Zone** + **Zone-metode (forsøg)** + knappen **Klip valgt zone**, eller servicen `navimow.mow_zones`.
+
+Efter hvert forsøg kommer en besked i Home Assistant med resultatet. **Sikkerhed:** hvis klipperen begynder at klippe uden at bekræfte zonen, sendes den hjem igen automatisk (kan slås fra i servicen med `safety: false`).
+
+---
+
 # Segway Navimow Integration for Home Assistant
 
 <img src="custom_components/navimow/brand/icon.png" alt="Navimow Integration Icon" width="128" height="128" />

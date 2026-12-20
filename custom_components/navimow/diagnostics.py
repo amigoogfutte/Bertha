@@ -39,4 +39,7 @@ async def async_get_config_entry_diagnostics(
         "status": async_redact_data(coordinator.data or {}, TO_REDACT),
         # Local map coordinates: meters from the dock, not GPS
         "locations": coordinator.locations,
+        # Bertha: zones seen and zone-start attempts
+        "known_zones": coordinator.known_zones,
+        "zone_attempts": coordinator.zone_attempts,
     }

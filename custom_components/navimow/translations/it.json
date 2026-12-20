@@ -54,6 +54,25 @@
       "position": {
         "name": "Posizione"
       }
+    },
+    "select": {
+      "zone": {
+        "name": "Zone"
+      },
+      "zone_method": {
+        "name": "Zone method (experiment)",
+        "state": {
+          "zone_name": "Zone name (Google style)",
+          "zone_id": "Zone number",
+          "multiple_zones": "Multiple zones list",
+          "partition_ids": "Partition ids (app style)"
+        }
+      }
+    },
+    "button": {
+      "mow_zone": {
+        "name": "Mow selected zone"
+      }
     }
   },
   "options": {
@@ -63,11 +82,43 @@
         "description": "Correggi la posizione della base e la rotazione della mappa. Valori positivi di rotazione ruotano la traccia in senso orario attorno alla base.",
         "data": {
           "dock_location": "Posizione della base",
-          "map_rotation": "Rotazione mappa"
+          "map_rotation": "Rotazione mappa",
+          "zone_names": "Zone names"
         },
         "data_description": {
           "dock_location": "Posizione GPS della base di ricarica.",
-          "map_rotation": "Rotazione in senso orario, in gradi, per allineare la mappa del tosaerba al nord."
+          "map_rotation": "Rotazione in senso orario, in gradi, per allineare la mappa del tosaerba al nord.",
+          "zone_names": "One zone per line as number=name, e.g. 1=Front lawn. Watch the Mowing zone sensor to learn the numbers. Use the same names as in the Navimow app."
+        }
+      }
+    }
+  },
+  "selector": {
+    "zone_method": {
+      "options": {
+        "zone_name": "Zone name (Google style)",
+        "zone_id": "Zone number",
+        "multiple_zones": "Multiple zones list",
+        "partition_ids": "Partition ids (app style)"
+      }
+    }
+  },
+  "services": {
+    "mow_zones": {
+      "name": "Mow zones (experiment)",
+      "description": "Tries to start mowing only the given zones. Not supported officially by Navimow: the result is shown as a notification.",
+      "fields": {
+        "zones": {
+          "name": "Zones",
+          "description": "Zone names or numbers."
+        },
+        "method": {
+          "name": "Method",
+          "description": "Which way of asking for the zone to try."
+        },
+        "safety": {
+          "name": "Send home if ignored",
+          "description": "Dock the mower if it starts mowing without the zone."
         }
       }
     }

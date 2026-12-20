@@ -247,8 +247,10 @@ class NavimowApiClient:
 
     async def async_send_command(
         self, device_id: str, command: str, params: dict | None = None
-    ) -> None:
+    ) -> list[dict[str, Any]]:
         """Send a command to a device. Raises NavimowError on failure.
+
+        Returns the per-command results reported by the cloud.
 
         SUCCESS only means the cloud accepted the command: the mower may still
         ignore it.
@@ -265,12 +267,14 @@ class NavimowApiClient:
                 ]
             },
         )
-        for result in data.get("payload", {}).get("commands", []):
+        results = data.get("payload", {}).get("commands", [])
+        for result in results:
             if result.get("status") not in (None, "SUCCESS"):
                 raise NavimowError(
                     f"Command {command} rejected: {result.get('status')} "
                     f"({result.get('errorCode')})"
                 )
+        return results if isinstance(results, list) else []
 
     async def async_get_mqtt_info(self) -> dict[str, Any]:
         """Fetch MQTT broker connection info and credentials."""

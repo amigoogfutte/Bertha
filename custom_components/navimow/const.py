@@ -27,3 +27,23 @@ UPDATE_INTERVAL = timedelta(seconds=30)
 # Raw vehicleState values reported by the API
 OFFLINE_STATES = {"offline", "Offline"}
 ERROR_STATES = {"Error", "error", "isLifted"}
+
+# --- Bertha: zone experiment ---
+CONF_ZONE_NAMES = "zone_names"
+
+# Ways of asking for a zone in the StartStop command. The Navimow API is built
+# on the Google smart home protocol, whose StartStop trait takes zones; none of
+# these are documented by Segway, so the experiment tries them one by one.
+ZONE_METHOD_ZONE_NAME = "zone_name"
+ZONE_METHOD_ZONE_ID = "zone_id"
+ZONE_METHOD_MULTIPLE_ZONES = "multiple_zones"
+ZONE_METHOD_PARTITION_IDS = "partition_ids"
+ZONE_METHODS = [
+    ZONE_METHOD_ZONE_NAME,
+    ZONE_METHOD_ZONE_ID,
+    ZONE_METHOD_MULTIPLE_ZONES,
+    ZONE_METHOD_PARTITION_IDS,
+]
+
+# How long to wait for the mower to confirm the requested zones once it mows
+ZONE_CONFIRM_TIMEOUT = 90

@@ -224,11 +224,16 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"dock_location": {"latitude": 45.1, "longitude": 9.1}, "map_rotation": -12.5},
+        {
+            "dock_location": {"latitude": 45.1, "longitude": 9.1},
+            "map_rotation": -12.5,
+            "zone_names": " 1=Forhaven\n2=Baghaven ",
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options == {
         CONF_DOCK_LATITUDE: 45.1,
         CONF_DOCK_LONGITUDE: 9.1,
         CONF_MAP_ROTATION: -12.5,
+        "zone_names": "1=Forhaven\n2=Baghaven",
     }

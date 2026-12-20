@@ -321,10 +321,10 @@ async def test_mowing_zone_and_progress_sensors(
         LOCATION_TOPIC, [{"type": 2, "currentMowProgress": 4274, "currentMowBoundary": 316}]
     )
     await hass.async_block_till_done()
-    assert hass.states.get(zone).state == "316"
+    assert hass.states.get(zone).state == "Zone 316"
     assert float(hass.states.get(progress).state) == 42.74
 
     # Pose updates keep the last reported zone and progress
     config_entry.runtime_data.async_handle_mqtt_message(LOCATION_TOPIC, _pose(1, 2))
     await hass.async_block_till_done()
-    assert hass.states.get(zone).state == "316"
+    assert hass.states.get(zone).state == "Zone 316"

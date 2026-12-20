@@ -1,13 +1,20 @@
 {
   "domain": "navimow",
-  "name": "Navimow (Unofficial)",
-  "codeowners": ["@niddu85"],
+  "name": "Bertha (Navimow)",
+  "codeowners": [
+    "@niddu85",
+    "@amigoogfutte"
+  ],
   "config_flow": true,
-  "dependencies": ["http"],
-  "documentation": "https://github.com/niddu85/home-assistant-navimow",
+  "dependencies": [
+    "http"
+  ],
+  "documentation": "https://github.com/amigoogfutte/Bertha",
   "integration_type": "hub",
   "iot_class": "cloud_push",
-  "issue_tracker": "https://github.com/niddu85/home-assistant-navimow/issues",
-  "requirements": ["paho-mqtt>=2.0.0"],
-  "version": "0.4.0"
+  "issue_tracker": "https://github.com/amigoogfutte/Bertha/issues",
+  "requirements": [
+    "paho-mqtt>=2.0.0"
+  ],
+  "version": "0.4.0-bertha.1"
 }

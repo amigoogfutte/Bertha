@@ -28,6 +28,8 @@ from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
 )
 from homeassistant.util.hass_dict import HassKey
 
@@ -47,6 +49,7 @@ from .const import (
     CONF_EXPIRES_AT,
     CONF_MAP_ROTATION,
     CONF_REFRESH_TOKEN,
+    CONF_ZONE_NAMES,
     DOMAIN,
 )
 
@@ -327,8 +330,21 @@ class NavimowOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        options = self.config_entry.options
         if user_input is not None:
-            return self.async_create_entry(data=_dock_options(user_input))
-        return self.async_show_form(
-            step_id="init", data_schema=_dock_schema(self.hass, self.config_entry.options)
+            return self.async_create_entry(
+                data={
+                    **_dock_options(user_input),
+                    CONF_ZONE_NAMES: user_input.get(CONF_ZONE_NAMES, "").strip(),
+                }
+            )
+        # Bertha: zone names, one "id=name" per line
+        schema = _dock_schema(self.hass, options).extend(
+            {
+                vol.Optional(
+                    CONF_ZONE_NAMES,
+                    description={"suggested_value": options.get(CONF_ZONE_NAMES, "")},
+                ): TextSelector(TextSelectorConfig(multiline=True)),
+            }
         )
+        return self.async_show_form(step_id="init", data_schema=schema)

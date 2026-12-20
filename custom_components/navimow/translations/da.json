@@ -1,0 +1,126 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Opsæt Navimow",
+        "description": "Skriv et navn for denne Navimow-konto.",
+        "data": {
+          "account_name": "Kontonavn"
+        }
+      },
+      "auth": {
+        "title": "Forbind Navimow-konto",
+        "description": "Log ind på din Segway Navimow-konto i vinduet, der åbner. Home Assistant fortsætter af sig selv, når du er logget ind."
+      },
+      "reauth_confirm": {
+        "title": "Log ind på Navimow igen",
+        "description": "Forbindelsen til Navimow er udløbet. Log ind igen for at genoprette den."
+      },
+      "dock": {
+        "title": "Ladestationens placering",
+        "description": "Klipperen melder sin position i meter fra ladestationen. Sæt nålen på ladestationen og angiv kortets drejning for at vise den på kortet.\n\nVed 0° antages klipperens kort at pege mod nord. Hvis sporet på kortet er drejet i forhold til plænen, så justér drejningen i integrationens indstillinger: positive værdier drejer med uret.",
+        "data": {
+          "dock_location": "Ladestationens placering",
+          "map_rotation": "Kortdrejning"
+        },
+        "data_description": {
+          "dock_location": "GPS-position for ladestationen.",
+          "map_rotation": "Drejning med uret i grader, så klipperens kort passer med nord."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Denne Navimow-konto er allerede sat op.",
+      "auth_failed": "Login mislykkedes: kunne ikke hente adgangsnøgle.",
+      "cannot_connect": "Kunne ikke forbinde til Navimows servere.",
+      "no_url": "Kan ikke finde Home Assistants adresse til login. Indstil den under Indstillinger → System → Netværk.",
+      "reauth_successful": "Du er logget ind igen.",
+      "wrong_account": "Du loggede ind med en anden Navimow-konto end den, der er sat op."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "error": {
+        "name": "Fejl"
+      },
+      "mowing_zone": {
+        "name": "Klippezone"
+      },
+      "mowing_progress": {
+        "name": "Klippefremskridt"
+      }
+    },
+    "device_tracker": {
+      "position": {
+        "name": "Position"
+      }
+    },
+    "select": {
+      "zone": {
+        "name": "Zone"
+      },
+      "zone_method": {
+        "name": "Zone-metode (forsøg)",
+        "state": {
+          "zone_name": "Zonenavn (Google-måde)",
+          "zone_id": "Zonenummer",
+          "multiple_zones": "Liste med flere zoner",
+          "partition_ids": "Partition-numre (app-måde)"
+        }
+      }
+    },
+    "button": {
+      "mow_zone": {
+        "name": "Klip valgt zone"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Klipperens kort og zoner",
+        "description": "Justér ladestationens placering og kortets drejning, og giv zonerne navne.",
+        "data": {
+          "dock_location": "Ladestationens placering",
+          "map_rotation": "Kortdrejning",
+          "zone_names": "Zonenavne"
+        },
+        "data_description": {
+          "dock_location": "GPS-position for ladestationen.",
+          "map_rotation": "Drejning med uret i grader, så klipperens kort passer med nord.",
+          "zone_names": "Én zone pr. linje som nummer=navn, fx 1=Forhaven. Se numrene på sensoren Klippezone, mens klipperen kører. Brug gerne præcis de samme navne som i Navimow-appen."
+        }
+      }
+    }
+  },
+  "selector": {
+    "zone_method": {
+      "options": {
+        "zone_name": "Zonenavn (Google-måde)",
+        "zone_id": "Zonenummer",
+        "multiple_zones": "Liste med flere zoner",
+        "partition_ids": "Partition-numre (app-måde)"
+      }
+    }
+  },
+  "services": {
+    "mow_zones": {
+      "name": "Klip zoner (forsøg)",
+      "description": "Prøver at starte klipning af kun de valgte zoner. Navimow understøtter det ikke officielt: resultatet kommer som en besked.",
+      "fields": {
+        "zones": {
+          "name": "Zoner",
+          "description": "Zonenavne eller -numre."
+        },
+        "method": {
+          "name": "Metode",
+          "description": "Hvilken måde at bede om zonen på."
+        },
+        "safety": {
+          "name": "Send hjem hvis ignoreret",
+          "description": "Send klipperen hjem, hvis den begynder at klippe uden zonen."
+        }
+      }
+    }
+  }
+}
